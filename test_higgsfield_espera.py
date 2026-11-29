@@ -34,8 +34,16 @@ def servidor(estado):
             if msg["method"] == "initialize":
                 return self._json(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {}}, sid="S1")
             assert self.headers.get("Mcp-Session-Id") == "S1"
+            if estado.get("cortes", 0) > 0:  # corte de red: cierra sin contestar
+                estado["cortes"] -= 1
+                self.close_connection = True
+                self.connection.shutdown(2)
+                return
             estado["vueltas"] += 1
             st = "completed" if estado["vueltas"] >= estado["listo_en"] else "in_progress"
+            if estado.get("caducadas", 0) > 0 and st != "completed":
+                estado["caducadas"] -= 1
+                st = "lookup_failed"
             jobs = [{"index": j["index"], "job_id": j["job_id"], "status": st,
                      **({"result_url": "https://x/" + j["job_id"]} if st == "completed" else {})}
                     for j in msg["params"]["arguments"]["jobs"]]
@@ -87,6 +95,22 @@ class Casos(unittest.TestCase):
         self.assertIn("completed  https://x/11111111", p.stdout)
         self.assertIn("LISTO", p.stdout)
         self.assertEqual(self.estado["vueltas"], 3)
+
+    def test_corte_de_red_no_tumba_la_espera(self):
+        # 28-nov-2026: un TimeoutError a media espera tumbó el script con el video ya listo
+        self.estado["cortes"] = 1
+        p = self.correr("11111111-1111-4111-8111-111111111111")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("LISTO", p.stdout)
+        self.assertIn("reintento", p.stderr)
+
+    def test_sesion_caducada_a_media_espera_reconecta(self):
+        # 28-nov-2026: lookup_failed («session expired») se tomó como final con el video ya listo
+        self.estado["caducadas"] = 1
+        p = self.correr("11111111-1111-4111-8111-111111111111")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("completed  https://x/11111111", p.stdout)
+        self.assertIn("reconecto", p.stderr)
 
     def test_guarda_el_refresh_token_nuevo(self):
         self.correr("11111111-1111-4111-8111-111111111111")

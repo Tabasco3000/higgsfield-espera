@@ -236,13 +236,36 @@ def esperar(ids, maximo, voz):
         vueltas += 1
         siguientes = []
         for g in range(0, len(pendientes), 12):
-            r = mcp.herramienta("jobs_wait", {"jobs": pendientes[g:g + 12], "timeout_seconds": 15})
+            lote = pendientes[g:g + 12]
+            try:
+                r = mcp.herramienta("jobs_wait", {"jobs": lote, "timeout_seconds": 15})
+            except (TimeoutError, OSError, urllib.error.URLError) as e:
+                # Un corte de red no tumba la espera: se reconecta y se vuelve a preguntar.
+                print(f"red falló ({e.__class__.__name__}); reintento", file=sys.stderr)
+                siguientes.extend(lote)
+                time.sleep(5)
+                try:
+                    mcp = Mcp(token_vigente())
+                except (TimeoutError, OSError, urllib.error.URLError):
+                    pass
+                continue
+            caduco = False
             for j in r.get("jobs", []):
                 st = j.get("status", "?")
                 if st in ("queued", "pending", "in_progress", "processing", "running"):
                     siguientes.append({"index": j["index"], "job_id": j["job_id"]})
+                elif st == "lookup_failed":
+                    # 28-nov-2026: la sesión del MCP caduca a media espera; el trabajo sigue vivo.
+                    siguientes.append({"index": j["index"], "job_id": j["job_id"]})
+                    caduco = True
                 else:
                     final[j["index"]] = j
+            if caduco:  # token nuevo y sesión nueva; se vuelve a preguntar
+                print("sesión caducada; reconecto", file=sys.stderr)
+                try:
+                    mcp = Mcp(token_vigente())
+                except (TimeoutError, OSError, urllib.error.URLError):
+                    pass
         pendientes = siguientes
         if pendientes:
             time.sleep(3)
