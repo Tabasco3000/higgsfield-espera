@@ -282,8 +282,12 @@ def esperar(ids, maximo, voz):
     seg = time.time() - t0
     print(("LISTO" if bien and not pendientes else "NO TERMINÓ") + f" en {seg:.0f} s ({vueltas} vueltas)")
     if voz and bien and not pendientes:
-        vz = os.environ.get("HF_ESPERA_VOZ") or os.path.expanduser("~/Desktop/Brain/⚙️ Meta/scripts/voz.sh")
-        subprocess.run(["bash", vz, voz] if os.path.exists(vz) else ["say", voz], capture_output=True)
+        # en la Mac de Luis la voz pasa por avisos.py (4-dic): su fila y callada si está en llamada con Claudia
+        vz = os.environ.get("HF_ESPERA_VOZ")
+        avisos = os.path.expanduser("~/Desktop/Brain/⚙️ Meta/scripts/avisos.py")
+        cmd = (["bash", vz, voz] if vz else ["/opt/homebrew/bin/python3", avisos, "decir", voz] if os.path.exists(avisos)
+               else ["say", voz])
+        subprocess.run(cmd, capture_output=True)
     sys.exit(0 if bien and not pendientes else 1)
 
 
