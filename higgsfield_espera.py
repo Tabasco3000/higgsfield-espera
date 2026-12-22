@@ -252,7 +252,7 @@ def esperar(ids, maximo, voz):
             caduco = False
             for j in r.get("jobs", []):
                 st = j.get("status", "?")
-                if st in ("queued", "pending", "in_progress", "processing", "running"):
+                if st in ("queued", "waiting", "pending", "in_progress", "processing", "running"):
                     siguientes.append({"index": j["index"], "job_id": j["job_id"]})
                 elif st == "lookup_failed":
                     # 28-nov-2026: la sesión del MCP caduca a media espera; el trabajo sigue vivo.

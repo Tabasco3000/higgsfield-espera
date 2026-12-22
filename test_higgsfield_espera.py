@@ -44,6 +44,9 @@ def servidor(estado):
             if estado.get("caducadas", 0) > 0 and st != "completed":
                 estado["caducadas"] -= 1
                 st = "lookup_failed"
+            if estado.get("en_fila", 0) > 0 and st != "completed":
+                estado["en_fila"] -= 1
+                st = "waiting"
             jobs = [{"index": j["index"], "job_id": j["job_id"], "status": st,
                      **({"result_url": "https://x/" + j["job_id"]} if st == "completed" else {})}
                     for j in msg["params"]["arguments"]["jobs"]]
@@ -111,6 +114,13 @@ class Casos(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("completed  https://x/11111111", p.stdout)
         self.assertIn("reconecto", p.stderr)
+
+    def test_waiting_es_en_fila_no_final(self):
+        # 22-dic-2026: «waiting» (Happy Wan en fila) se tomó como final y la espera se cayó a los 16 s
+        self.estado["en_fila"] = 1
+        p = self.correr("11111111-1111-4111-8111-111111111111")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("completed  https://x/11111111", p.stdout)
 
     def test_guarda_el_refresh_token_nuevo(self):
         self.correr("11111111-1111-4111-8111-111111111111")
